@@ -1,0 +1,221 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN TRADER</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#090e18;color:#eef3ff;font-family:Arial,sans-serif}
+main{max-width:650px;margin:auto}
+h1{text-align:center;color:#62e6bd;letter-spacing:3px}
+.sub{text-align:center;color:#9aa8bd;font-size:12px;margin-bottom:20px}
+.card{background:#141e30;border:1px solid #293852;border-radius:15px;padding:17px;margin:13px 0}
+.label,small{color:#9aa8bd;font-size:13px}
+.balance{font-size:35px;font-weight:bold;color:#62e6bd;margin:8px 0}
+.status{font-weight:bold;color:#ffbd59}
+button{border:0;border-radius:10px;padding:14px 15px;font-weight:bold;margin:5px 3px;cursor:pointer}
+.start{background:#62e6bd;color:#07130f}
+.stop{background:#ffbd59;color:#241600}
+.reset{background:#34445f;color:white}
+button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.asset{background:#0d1625;padding:13px;border-radius:10px}
+.price{font-size:19px;font-weight:bold;margin-top:7px}
+.notice{font-size:12px;line-height:1.6;color:#ffcf80}
+#log{max-height:250px;overflow:auto;font-size:13px;line-height:1.6}
+.good{color:#62e6bd}
+.bad{color:#ff8585}
+</style>
+</head>
+<body>
+<main>
+<h1>BRAIN TRADER</h1>
+<div class="sub">AUTONOMOUS TRADING LAB · VERSION 1</div>
+
+<div class="card">
+<div class="label">CAPITAL VIRTUEL</div>
+<div class="balance" id="balance">100,00 €</div>
+<div>Résultat : <strong id="profit">0,00 €</strong></div>
+<p>Robot : <span class="status" id="status">ARRÊTÉ</span></p>
+<button class="start" id="start">▶ DÉMARRER</button>
+<button class="stop" id="stop" disabled>Ⅱ PAUSE</button>
+<button class="reset" id="reset">↻ RESET</button>
+</div>
+
+<div class="card">
+<strong>MARCHÉS SURVEILLÉS</strong>
+<p class="notice">Cours fictifs générés pour tester le robot. Ce ne sont pas des cours en direct.</p>
+<div class="grid">
+<div class="asset"><small>BITCOIN · BTC</small><div class="price" id="BTC">--</div></div>
+<div class="asset"><small>ETHEREUM · ETH</small><div class="price" id="ETH">--</div></div>
+<div class="asset"><small>APPLE · AAPL</small><div class="price" id="AAPL">--</div></div>
+<div class="asset"><small>MICROSOFT · MSFT</small><div class="price" id="MSFT">--</div></div>
+</div>
+</div>
+
+<div class="card">
+<strong>ACTIVITÉ DU ROBOT</strong>
+<p class="label">Stratégie de test : moyenne mobile courte (5) et longue (18).</p>
+<div id="log">En attente du démarrage...</div>
+</div>
+
+<div class="card">
+<strong>RÈGLES DE SÉCURITÉ</strong>
+<p class="notice">
+Simulation uniquement : aucun argent réel et aucun ordre en bourse.<br>
+Capital initial : 100 € virtuels.<br>
+Frais fictifs : 0,1 % par transaction.<br>
+Arrêt automatique si la valeur du portefeuille baisse de 2 %.<br>
+Aucun effet de levier.<br>
+Le robot s'arrête lorsque la page est fermée.
+</p>
+</div>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const INITIAL = 100;
+const FEE = 0.001;
+const MAX_LOSS = 2;
+
+const assets = {
+ BTC:{price:65000,history:[],qty:0},
+ ETH:{price:3200,history:[],qty:0},
+ AAPL:{price:230,history:[],qty:0},
+ MSFT:{price:480,history:[],qty:0}
+};
+
+let cash = INITIAL;
+let running = false;
+let timer = null;
+let ticks = 0;
+
+const $ = id => document.getElementById(id);
+
+function money(value){
+ return value.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
+}
+
+function portfolio(){
+ let total = cash;
+ for(const a of Object.values(assets)){
+  total += a.qty * a.price;
+ }
+ return total;
+}
+
+function log(message){
+ const box = $("log");
+ const line = document.createElement("div");
+ line.textContent = new Date().toLocaleTimeString("fr-FR")+" — "+message;
+ box.prepend(line);
+}
+
+function refresh(){
+ $("balance").textContent = money(portfolio());
+ $("profit").textContent = money(portfolio()-INITIAL);
+ for(const name in assets){
+  $(""+name).textContent = money(assets[name].price);
+ }
+}
+
+function stopBot(message){
+ running = false;
+ clearInterval(timer);
+ timer = null;
+ $("status").textContent = "ARRÊTÉ";
+ $("start").disabled = false;
+ $("stop").disabled = true;
+ if(message) log(message);
+}
+
+function buy(name){
+ const a = assets[name];
+ const budget = Math.min(INITIAL*0.20,cash);
+ if(budget < 1) return;
+ const cost = budget/(1+FEE);
+ const qty = cost/a.price;
+ const fee = budget-cost;
+ a.qty += qty;
+ cash -= budget;
+ log("ACHAT SIMULÉ "+name+" : "+money(budget)+" frais inclus.");
+}
+
+function sell(name){
+ const a = assets[name];
+ if(a.qty <= 0) return;
+ const gross = a.qty*a.price;
+ const fee = gross*FEE;
+ cash += gross-fee;
+ a.qty = 0;
+ log("VENTE SIMULÉE "+name+" : "+money(gross-fee)+" après frais.");
+}
+
+function average(values){
+ return values.reduce((sum,n)=>sum+n,0)/values.length;
+}
+
+function tick(){
+ ticks++;
+
+ for(const name in assets){
+  const a = assets[name];
+  const change = (Math.random()-0.49)*0.012;
+  a.price *= (1+change);
+  a.history.push(a.price);
+  if(a.history.length>30) a.history.shift();
+
+  if(a.history.length>=18){
+   const shortMA = average(a.history.slice(-5));
+   const longMA = average(a.history.slice(-18));
+
+   if(shortMA>longMA && a.qty===0){
+    buy(name);
+   }else if(shortMA<longMA && a.qty>0){
+    sell(name);
+   }
+  }
+ }
+
+ refresh();
+
+ if(portfolio() <= INITIAL*(1-MAX_LOSS/100)){
+  stopBot("ARRÊT DE SÉCURITÉ : limite de perte atteinte.");
+ }
+}
+
+function startBot(){
+ if(running) return;
+ running = true;
+ $("status").textContent = "EN MARCHE";
+ $("start").disabled = true;
+ $("stop").disabled = false;
+ log("Robot démarré. Simulation en cours.");
+ timer = setInterval(tick,2000);
+}
+
+function resetBot(){
+ stopBot();
+ cash = INITIAL;
+ ticks = 0;
+ for(const name in assets){
+  assets[name].qty = 0;
+  assets[name].history = [];
+ }
+ $("log").textContent = "Simulation réinitialisée.";
+ refresh();
+}
+
+$("start").addEventListener("click",startBot);
+$("stop").addEventListener("click",()=>stopBot("Robot mis en pause."));
+$("reset").addEventListener("click",resetBot);
+
+refresh();
+})();
+</script>
+</body>
+</html>
